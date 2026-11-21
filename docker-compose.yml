@@ -1,0 +1,87 @@
+# Système complet : 3 microservices + 1 base PostgreSQL par service.
+# Les services se trouvent entre eux par leur nom (DNS interne de Docker), sans Eureka.
+#
+#   Tout lancer               : docker compose up -d --build
+#   Reconstruire un service   : docker compose up -d --build order-service
+#   Bases seules (IntelliJ)   : docker compose up -d inventory-db payment-db order-db
+
+x-db-healthcheck: &db-healthcheck
+  test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+  interval: 5s
+  timeout: 3s
+  retries: 10
+
+services:
+  # ---------- Bases de données ----------
+  inventory-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: inventory_db
+      POSTGRES_USER: inventory
+      POSTGRES_PASSWORD: inventory
+    ports:
+      - "5433:5432"
+    healthcheck: *db-healthcheck
+
+  payment-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: payment_db
+      POSTGRES_USER: payment
+      POSTGRES_PASSWORD: payment
+    ports:
+      - "5434:5432"
+    healthcheck: *db-healthcheck
+
+  order-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: order_db
+      POSTGRES_USER: order
+      POSTGRES_PASSWORD: order
+    ports:
+      - "5435:5432"
+    healthcheck: *db-healthcheck
+
+  # ---------- Microservices ----------
+  inventory-service:
+    build: ./inventory-service
+    environment:
+      DB_URL: jdbc:postgresql://inventory-db:5432/inventory_db
+      DB_USER: inventory
+      DB_PASSWORD: inventory
+    ports:
+      - "8082:8082"
+    depends_on:
+      inventory-db:
+        condition: service_healthy
+
+  payment-service:
+    build: ./payment-service
+    environment:
+      DB_URL: jdbc:postgresql://payment-db:5432/payment_db
+      DB_USER: payment
+      DB_PASSWORD: payment
+    ports:
+      - "8083:8083"
+    depends_on:
+      payment-db:
+        condition: service_healthy
+
+  order-service:
+    build: ./order-service
+    environment:
+      DB_URL: jdbc:postgresql://order-db:5432/order_db
+      DB_USER: order
+      DB_PASSWORD: order
+      INVENTORY_URL: http://inventory-service:8082
+      PAYMENT_URL: http://payment-service:8083
+    ports:
+      - "8080:8080"
+    depends_on:
+      order-db:
+        condition: service_healthy
+      inventory-service:
+        condition: service_started
+      payment-service:
+        condition: service_started

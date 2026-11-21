@@ -1,0 +1,23 @@
+# Build Maven
+target/
+!.mvn/wrapper/maven-wrapper.jar
+
+# IntelliJ IDEA
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+
+# Eclipse / VS Code
+.classpath
+.project
+.settings/
+.vscode/
+
+# Secrets (identifiants des clients Keycloak, mots de passe) : ne jamais les versionner
+.env
+
+# Logs et fichiers système
+*.log
+.DS_Store
