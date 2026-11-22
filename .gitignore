@@ -21,3 +21,4 @@ out/
 # Logs et fichiers système
 *.log
 .DS_Store
+/local-automation/

@@ -6,7 +6,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/** Traduit les erreurs des appels Feign en réponses HTTP compréhensibles pour le client. */
+@lombok.extern.slf4j.Slf4j
 @RestControllerAdvice
 public class FeignErrorHandler {
 
@@ -15,9 +15,11 @@ public class FeignErrorHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Ressource introuvable dans un service distant");
     }
 
-    /** Service distant injoignable ou en erreur : 502 Bad Gateway. */
     @ExceptionHandler(FeignException.class)
     public ProblemDetail downstreamError(FeignException e) {
+        if (e.status() == 401 || e.status() == 403) {
+            log.warn("Appel refusé par {} (HTTP {})", java.net.URI.create(e.request().url()).getHost(), e.status());
+        }
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY,
                 "Erreur lors de l'appel à un service distant (HTTP " + e.status() + ")");
     }

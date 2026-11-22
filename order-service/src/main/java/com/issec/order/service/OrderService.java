@@ -28,30 +28,23 @@ public class OrderService {
     private final InventoryClient inventoryClient;
     private final PaymentClient paymentClient;
 
-    /**
-     * Workflow : vérifier le stock -> enregistrer la commande -> réserver le stock -> payer.
-     * Si le paiement est refusé, le stock réservé est remis (compensation).
-     */
-    public Order create(OrderRequest request) {
-        // 1. Vérification du stock et récupération du prix (404 propagé si le produit n'existe pas)
+    public Order create(OrderRequest request, String ownerId) {
         AvailabilityResponse availability = inventoryClient.checkAvailability(request.productId(), request.quantity());
         if (!availability.available()) {
-            return save(request, null, OrderStatus.OUT_OF_STOCK);
+            return save(request, ownerId, null, OrderStatus.OUT_OF_STOCK);
         }
 
-        // 2. Enregistrement de la commande pour obtenir son id (nécessaire au paiement)
         BigDecimal total = availability.unitPrice().multiply(BigDecimal.valueOf(request.quantity()));
-        Order order = save(request, total, OrderStatus.PENDING);
+        Order order = save(request, ownerId, total, OrderStatus.PENDING);
 
-        // 3. Réservation du stock (409 si le stock a changé entre-temps)
         StockRequest stock = new StockRequest(request.quantity());
         try {
             inventoryClient.reserve(request.productId(), stock);
         } catch (FeignException.Conflict e) {
+            // Le stock peut changer entre la consultation et la réservation.
             return updateStatus(order, OrderStatus.OUT_OF_STOCK);
         }
 
-        // 4. Paiement ; en cas d'échec, on remet le stock
         PaymentResponse payment = paymentClient.pay(new PaymentRequest(order.getId(), total));
         if (!"SUCCESS".equals(payment.status())) {
             inventoryClient.release(request.productId(), stock);
@@ -64,13 +57,15 @@ public class OrderService {
         return repository.findAll();
     }
 
-    public Order findById(Long id) {
+    public Order findById(Long id, String subject, boolean admin) {
         return repository.findById(id)
+                .filter(order -> admin || (subject != null && subject.equals(order.getOwnerId())))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Commande introuvable : " + id));
     }
 
-    private Order save(OrderRequest request, BigDecimal total, OrderStatus status) {
+    private Order save(OrderRequest request, String ownerId, BigDecimal total, OrderStatus status) {
         return repository.save(Order.builder()
+                .ownerId(ownerId)
                 .productId(request.productId())
                 .quantity(request.quantity())
                 .totalAmount(total)

@@ -19,6 +19,8 @@ public class Order {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    private String ownerId;
+
     /** Identifiant du produit dans Inventory Service (pas de clé étrangère : autre base). */
     @Column(nullable = false)
     private Long productId;

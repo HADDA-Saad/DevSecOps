@@ -1,10 +1,3 @@
-# Système complet : 3 microservices + 1 base PostgreSQL par service.
-# Les services se trouvent entre eux par leur nom (DNS interne de Docker), sans Eureka.
-#
-#   Tout lancer               : docker compose up -d --build
-#   Reconstruire un service   : docker compose up -d --build order-service
-#   Bases seules (IntelliJ)   : docker compose up -d inventory-db payment-db order-db
-
 x-db-healthcheck: &db-healthcheck
   test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
   interval: 5s
@@ -12,15 +5,47 @@ x-db-healthcheck: &db-healthcheck
   retries: 10
 
 services:
-  # ---------- Bases de données ----------
+  keycloak-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?Set KEYCLOAK_DB_PASSWORD}
+    volumes:
+      - keycloak-data:/var/lib/postgresql/data
+    healthcheck: *db-healthcheck
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: start-dev --import-realm
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8180:8080"
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:?}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
+      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      ORDER_SERVICE_CLIENT_SECRET: ${ORDER_SERVICE_CLIENT_SECRET:?}
+      ROGUE_SERVICE_CLIENT_SECRET: ${ROGUE_SERVICE_CLIENT_SECRET:?}
+      ALICE_PASSWORD: ${ALICE_PASSWORD:?}
+      BOB_PASSWORD: ${BOB_PASSWORD:?}
+      CAROL_PASSWORD: ${CAROL_PASSWORD:?}
+
   inventory-db:
     image: postgres:16
     environment:
       POSTGRES_DB: inventory_db
       POSTGRES_USER: inventory
-      POSTGRES_PASSWORD: inventory
-    ports:
-      - "5433:5432"
+      POSTGRES_PASSWORD: ${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD}
     healthcheck: *db-healthcheck
 
   payment-db:
@@ -28,9 +53,7 @@ services:
     environment:
       POSTGRES_DB: payment_db
       POSTGRES_USER: payment
-      POSTGRES_PASSWORD: payment
-    ports:
-      - "5434:5432"
+      POSTGRES_PASSWORD: ${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD}
     healthcheck: *db-healthcheck
 
   order-db:
@@ -38,20 +61,19 @@ services:
     environment:
       POSTGRES_DB: order_db
       POSTGRES_USER: order
-      POSTGRES_PASSWORD: order
-    ports:
-      - "5435:5432"
+      POSTGRES_PASSWORD: ${ORDER_DB_PASSWORD:?Set ORDER_DB_PASSWORD}
     healthcheck: *db-healthcheck
 
-  # ---------- Microservices ----------
   inventory-service:
     build: ./inventory-service
     environment:
+      KEYCLOAK_ISSUER: http://localhost:8180/realms/secure-shop
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/secure-shop/protocol/openid-connect/certs
       DB_URL: jdbc:postgresql://inventory-db:5432/inventory_db
       DB_USER: inventory
-      DB_PASSWORD: inventory
+      DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD}
     ports:
-      - "8082:8082"
+      - "127.0.0.1:8082:8082"
     depends_on:
       inventory-db:
         condition: service_healthy
@@ -59,11 +81,13 @@ services:
   payment-service:
     build: ./payment-service
     environment:
+      KEYCLOAK_ISSUER: http://localhost:8180/realms/secure-shop
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/secure-shop/protocol/openid-connect/certs
       DB_URL: jdbc:postgresql://payment-db:5432/payment_db
       DB_USER: payment
-      DB_PASSWORD: payment
+      DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD}
     ports:
-      - "8083:8083"
+      - "127.0.0.1:8083:8083"
     depends_on:
       payment-db:
         condition: service_healthy
@@ -71,17 +95,26 @@ services:
   order-service:
     build: ./order-service
     environment:
+      KEYCLOAK_ISSUER: http://localhost:8180/realms/secure-shop
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/secure-shop/protocol/openid-connect/certs
       DB_URL: jdbc:postgresql://order-db:5432/order_db
       DB_USER: order
-      DB_PASSWORD: order
+      DB_PASSWORD: ${ORDER_DB_PASSWORD:?Set ORDER_DB_PASSWORD}
+      KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/secure-shop/protocol/openid-connect/token
+      ORDER_SERVICE_CLIENT_SECRET: ${ORDER_SERVICE_CLIENT_SECRET:?}
       INVENTORY_URL: http://inventory-service:8082
       PAYMENT_URL: http://payment-service:8083
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
+      keycloak:
+        condition: service_started
       order-db:
         condition: service_healthy
       inventory-service:
         condition: service_started
       payment-service:
         condition: service_started
+
+volumes:
+  keycloak-data:

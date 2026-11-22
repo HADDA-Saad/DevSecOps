@@ -1,145 +1,82 @@
-# Authentification et autorisation interservices (Zero Trust)
+# Secure Shop
 
-Projet du cours **Ingénierie des Systèmes Sécurisés** (A.U. 2026/2027).
+Une commande sollicite trois services Java. Order authentifie le client, Inventory réserve le stock et Payment simule le paiement. Chaque service vérifie la signature, l’émetteur, les dates de validité et l’audience du jeton reçu. Le sujet de la commande provient du jeton signé.
 
-Application de 3 microservices Spring Boot qui collaborent pour traiter une commande. Chaque service devra
-prouver son identité et ses droits avant d'appeler un autre service : OAuth 2.0 Client Credentials, JWT
-délivrés par Keycloak et RBAC (à venir, voir [PLAN.md](PLAN.md)).
+## Démarrage
+
+Installer Docker avec Compose et prévoir les ports locaux 8080, 8082, 8083 et 8180. Le premier démarrage télécharge des images et des dépendances Maven. Depuis le dossier contenant le POM racine, conserver le fichier `.env` existant. Pour une première installation, copier `.env.example` vers `.env` et attribuer une valeur secrète distincte à chaque champ vide. Docker Compose lit ce fichier au démarrage.
+
+```sh
+docker compose config --quiet
+docker compose up -d --build
+docker compose logs --tail 20 keycloak
+```
+
+Les mots de passe PostgreSQL servent à initialiser les volumes au premier lancement. Pour les changer sur une base existante, faire également la rotation du mot de passe du rôle PostgreSQL.
+
+Attendre que Keycloak annonce l’import du realm `secure-shop` au premier démarrage et que chaque application Spring affiche `Started`. La console se trouve à http://localhost:8180/admin/. L’administrateur technique utilise `KEYCLOAK_ADMIN` et `KEYCLOAK_ADMIN_PASSWORD` du fichier local. Pour arrêter la stack en conservant les conteneurs et leurs données, utiliser `docker compose stop`, puis `docker compose start` pour la reprendre.
 
 ## Architecture
 
-```
-            Client (Postman / curl)
-                     │
-                     ▼
-            ┌─────────────────┐
-            │  Order Service  │ :8080 ──► order-db (PostgreSQL)
-            └────────┬────────┘
-          OpenFeign  │  OpenFeign
-          ┌──────────┴──────────┐
-          ▼                     ▼
-┌───────────────────┐  ┌──────────────────┐
-│ Inventory Service │  │ Payment Service  │
-│      :8082        │  │      :8083       │
-└─────────┬─────────┘  └────────┬─────────┘
-          ▼                     ▼
-    inventory-db            payment-db
+```text
+Alice / Bob ── jeton destiné à Order ──► Order :8080 ──► PostgreSQL Order
+                                           │
+                    jeton Inventory ───────┼──► Inventory :8082 ──► PostgreSQL Inventory
+                    jeton Payment ─────────└──► Payment   :8083 ──► PostgreSQL Payment
+
+Keycloak :8180 ──► PostgreSQL Keycloak
+   Émet les jetons ; fournit les clés publiques aux trois services.
 ```
 
-- **Une base par service** : aucun service n'accède à la base d'un autre. Toute communication passe par les API REST.
-- **Pas d'Eureka** : les services se trouvent par leur nom grâce au DNS interne de Docker Compose
-  (ex. `http://inventory-service:8082`).
+Order obtient deux jetons via OAuth 2.0 Client Credentials. Chaque intercepteur Feign utilise l’enregistrement de son destinataire. Les services joignent Keycloak à `http://keycloak:8080` depuis Docker et valident l’émetteur public `http://localhost:8180/realms/secure-shop`. Les quatre bases PostgreSQL restent sur le réseau Docker.
 
-### Workflow d'une commande
+## Comptes et autorisations
 
-1. Le client envoie `POST /api/orders` à Order Service.
-2. Order Service vérifie le stock auprès d'Inventory Service et récupère le prix.
-3. Order Service réserve le stock.
-4. Order Service demande le paiement à Payment Service.
-5. Si le paiement est refusé, le stock est remis (compensation).
-
-| Statut final | Signification |
+| Identité | Accès |
 |---|---|
-| `CONFIRMED` | stock réservé et paiement accepté |
-| `OUT_OF_STOCK` | stock insuffisant |
-| `PAYMENT_FAILED` | paiement refusé (montant > 5000), stock remis |
+| Alice et Carol (`customer`) | Créer une commande, consulter leurs propres commandes par ID et lire le catalogue |
+| Bob (`admin`) | Créer et consulter les commandes, administrer les produits, lire les disponibilités et les paiements |
+| `order-service` | Lire les disponibilités, réserver ou libérer du stock, créer un paiement |
+| `rogue-service` | Obtenir un jeton destiné à Inventory ou Payment sans droit métier |
 
-## Technologies
-
-Java 17, Spring Boot 4.2, Spring Data JPA, PostgreSQL 16, Spring Cloud OpenFeign, Docker Compose, Maven.
-
-## Prérequis
-
-- Docker et Docker Compose
-- Pour le développement : Java 17 et IntelliJ IDEA
-
-## Lancement
-
-### Tout le système avec Docker
-
-```bash
-docker compose up -d --build
-```
-
-Le premier build prend quelques minutes (téléchargement des dépendances Maven). Les suivants sont rapides.
-
-Après une modification d'un service, ne reconstruire que celui-ci :
-
-```bash
-docker compose up -d --build order-service
-```
-
-Arrêter : `docker compose down`
-
-### Développement depuis IntelliJ
-
-1. *File → Open* sur le `pom.xml` racine (les 3 modules sont importés).
-2. Lancer uniquement les bases : `docker compose up -d inventory-db payment-db order-db`
-3. Démarrer `InventoryServiceApplication`, `PaymentServiceApplication`, puis `OrderServiceApplication`.
-
-## Ports
-
-| Composant | Port |
+| Requête | Rôles admis |
 |---|---|
-| order-service | 8080 |
-| inventory-service | 8082 |
-| payment-service | 8083 |
-| inventory-db / payment-db / order-db | 5433 / 5434 / 5435 |
+| POST /api/orders | customer, admin |
+| GET /api/orders | admin |
+| GET /api/orders/{id} | admin, ou customer propriétaire |
+| GET /api/products et /api/products/{id} | customer, admin, stock-read |
+| GET /api/products/{id}/availability?quantity=1 | stock-read, admin |
+| POST /api/products/{id}/reserve ou /release | stock-write |
+| POST /api/products | admin |
+| POST /api/payments | payment-create |
+| GET /api/payments/{id} et /api/payments/order/{orderId} | payment-read, admin |
 
-## API
+Un appel sans jeton valide reçoit 401 avec un challenge Bearer. Un appel authentifié avec des droits insuffisants reçoit 403. Pour chaque refus 401 ou 403, le service inscrit le statut, le motif, la méthode, la route et le sujet authentifié lorsqu’il est connu dans son journal. L’en-tête `X-Request-ID` permet de retrouver cet événement. Une ancienne commande sans propriétaire est accessible à un administrateur.
 
-### Order Service (`:8080`)
+## Essai dans Postman
 
-| Méthode | Endpoint | Description |
-|---|---|---|
-| POST | `/api/orders` | Passer une commande `{"productId": 1, "quantity": 2}` |
-| GET | `/api/orders` | Lister les commandes |
-| GET | `/api/orders/{id}` | Consulter une commande |
+Importer les deux fichiers de `postman/`, sélectionner l’environnement local et remplir ses cinq variables secrètes avec les valeurs de `.env`. Lancer la collection entière avec le Collection Runner. Elle obtient les jetons en mémoire, crée deux produits de test, exécute T01 à T24 et compare le stock avant et après un paiement refusé. Chaque exécution ajoute des données de démonstration.
 
-### Inventory Service (`:8082`)
+Pour vérifier T25 séparément dans Postman, demander un jeton Alice destiné à Order et copier la valeur `access_token` de la réponse. Dans une nouvelle requête `POST http://localhost:8080/api/orders`, choisir **Authorization → Bearer Token** et coller cette valeur. Attendre 362 secondes après son émission, puis envoyer la requête avec le même jeton. Order doit répondre **401**.
 
-| Méthode | Endpoint | Description |
-|---|---|---|
-| GET | `/api/products` | Lister les produits |
-| GET | `/api/products/{id}` | Consulter un produit |
-| POST | `/api/products` | Créer un produit `{"name": "...", "price": 10, "quantity": 5}` |
-| GET | `/api/products/{id}/availability?quantity=N` | Vérifier le stock |
-| POST | `/api/products/{id}/reserve` | Retirer du stock `{"quantity": N}` |
-| POST | `/api/products/{id}/release` | Remettre en stock `{"quantity": N}` |
+## Vérification et import IntelliJ
 
-Produits créés au démarrage : Laptop (1200 €, stock 10), Smartphone (800 €, stock 25), Casque audio (150 €, stock 0).
+Ouvrir le `pom.xml` racine comme projet Maven dans IntelliJ IDEA, sélectionner un JDK 17 ou compatible, puis synchroniser Maven. Le projet regroupe `order-service`, `inventory-service` et `payment-service`. L’exécution complète se fait avec Docker Compose. Pour les tests Java locaux, prévoir également Maven 3.9.
 
-### Payment Service (`:8083`)
-
-| Méthode | Endpoint | Description |
-|---|---|---|
-| POST | `/api/payments` | Payer `{"orderId": 1, "amount": 2400}`. Accepté si montant ≤ 5000 |
-| GET | `/api/payments/{id}` | Consulter un paiement |
-| GET | `/api/payments/order/{orderId}` | Paiements d'une commande |
-
-## Tests rapides
-
-```bash
-# Commande confirmée (2 x 1200 = 2400)
-curl -X POST localhost:8080/api/orders -H 'Content-Type: application/json' -d '{"productId":1,"quantity":2}'
-
-# Paiement refusé (5 x 1200 = 6000 > 5000)
-curl -X POST localhost:8080/api/orders -H 'Content-Type: application/json' -d '{"productId":1,"quantity":5}'
-
-# Rupture de stock
-curl -X POST localhost:8080/api/orders -H 'Content-Type: application/json' -d '{"productId":3,"quantity":1}'
+```sh
+mvn -q test
 ```
 
-## Structure du projet
+Les tests Java fonctionnent sans serveur d’identité ni base. La recette HTTP dans Postman utilise les services démarrés avec Docker Compose.
 
-```
-.
-├── pom.xml                 # POM agrégateur (ouvre les 3 modules dans IntelliJ)
-├── docker-compose.yml
-├── PLAN.md                 # étapes du projet et avancement
-├── order-service/          # commandes + clients Feign (client/)
-├── inventory-service/      # produits et stock
-└── payment-service/        # paiements simulés
-```
+## Diagnostic
 
-Chaque service suit le même découpage : `controller/`, `service/`, `repository/`, `entity/`, `dto/`.
+- **401** — vérifier l’URL du realm, le paramètre `scope` (order-access, inventory-access ou payment-access) et l’expiration du jeton.
+- **403** — vérifier le rôle exigé par la route. Une commande absente ou appartenant à un autre client donne la même réponse 404.
+- **502 sur Order** — vérifier les journaux d’Order et la disponibilité de Keycloak, Inventory et Payment.
+- **Realm existant** — Keycloak ignore le fichier d’import si le realm existe déjà. Pour une recette vierge, utiliser un projet Compose jetable avec des ports libres. La commande `docker compose down -v` supprime tous les volumes de ce projet.
+- **Usage local** — la démonstration utilise HTTP et le flux mot de passe pour les comptes de test. Le rapport décrit les changements nécessaires avant une exposition publique.
+
+Le rapport technique et les résultats de recette figurent dans [docs/RAPPORT.md](docs/RAPPORT.md).
+
+Le [guide de compréhension du projet](docs/COMPRENDRE_SECURE_SHOP.pdf) suit une commande et explique les jetons, les refus d’accès et la démonstration.

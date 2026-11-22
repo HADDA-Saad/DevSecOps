@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 @RestController
 @RequestMapping("/api/orders")
@@ -17,11 +18,11 @@ public class OrderController {
 
     private final OrderService service;
 
-    /** Renvoie 201 ; le résultat métier (CONFIRMED, OUT_OF_STOCK, PAYMENT_FAILED) est dans "status". */
+    /** Le statut HTTP 201 indique la création. Le champ status porte le résultat métier. */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Order create(@Valid @RequestBody OrderRequest request) {
-        return service.create(request);
+    public Order create(@Valid @RequestBody OrderRequest request, JwtAuthenticationToken caller) {
+        return service.create(request, caller.getToken().getSubject());
     }
 
     @GetMapping
@@ -30,7 +31,8 @@ public class OrderController {
     }
 
     @GetMapping("/{id}")
-    public Order findById(@PathVariable Long id) {
-        return service.findById(id);
+    public Order findById(@PathVariable Long id, JwtAuthenticationToken caller) {
+        boolean admin = caller.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_admin"));
+        return service.findById(id, caller.getToken().getSubject(), admin);
     }
 }

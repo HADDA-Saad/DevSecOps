@@ -1,0 +1,1318 @@
+{
+  "info": {
+    "name": "Secure Shop — recette interservices",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "keycloak",
+      "value": "http://localhost:8180"
+    },
+    {
+      "key": "order",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "inventory",
+      "value": "http://localhost:8082"
+    },
+    {
+      "key": "payment",
+      "value": "http://localhost:8083"
+    }
+  ],
+  "item": [
+    {
+      "name": "Préparation",
+      "item": [
+        {
+          "name": "Jeton alice_order",
+          "request": {
+            "method": "POST",
+            "url": "{{keycloak}}/realms/secure-shop/protocol/openid-connect/token",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "scope",
+                  "value": "order-access"
+                },
+                {
+                  "key": "client_id",
+                  "value": "postman-client"
+                },
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "username",
+                  "value": "alice"
+                },
+                {
+                  "key": "password",
+                  "value": "{{ALICE_PASSWORD}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Jeton alice_order\", () => pm.response.to.have.status(200));",
+                  "pm.variables.set(\"alice_order\", pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Jeton alice_inventory",
+          "request": {
+            "method": "POST",
+            "url": "{{keycloak}}/realms/secure-shop/protocol/openid-connect/token",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "scope",
+                  "value": "inventory-access"
+                },
+                {
+                  "key": "client_id",
+                  "value": "postman-client"
+                },
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "username",
+                  "value": "alice"
+                },
+                {
+                  "key": "password",
+                  "value": "{{ALICE_PASSWORD}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Jeton alice_inventory\", () => pm.response.to.have.status(200));",
+                  "pm.variables.set(\"alice_inventory\", pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Jeton carol_order",
+          "request": {
+            "method": "POST",
+            "url": "{{keycloak}}/realms/secure-shop/protocol/openid-connect/token",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "scope",
+                  "value": "order-access"
+                },
+                {
+                  "key": "client_id",
+                  "value": "postman-client"
+                },
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "username",
+                  "value": "carol"
+                },
+                {
+                  "key": "password",
+                  "value": "{{CAROL_PASSWORD}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Jeton carol_order\", () => pm.response.to.have.status(200));",
+                  "pm.variables.set(\"carol_order\", pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Jeton bob_order",
+          "request": {
+            "method": "POST",
+            "url": "{{keycloak}}/realms/secure-shop/protocol/openid-connect/token",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "scope",
+                  "value": "order-access"
+                },
+                {
+                  "key": "client_id",
+                  "value": "postman-client"
+                },
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "username",
+                  "value": "bob"
+                },
+                {
+                  "key": "password",
+                  "value": "{{BOB_PASSWORD}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Jeton bob_order\", () => pm.response.to.have.status(200));",
+                  "pm.variables.set(\"bob_order\", pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Jeton bob_inventory",
+          "request": {
+            "method": "POST",
+            "url": "{{keycloak}}/realms/secure-shop/protocol/openid-connect/token",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "scope",
+                  "value": "inventory-access"
+                },
+                {
+                  "key": "client_id",
+                  "value": "postman-client"
+                },
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "username",
+                  "value": "bob"
+                },
+                {
+                  "key": "password",
+                  "value": "{{BOB_PASSWORD}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Jeton bob_inventory\", () => pm.response.to.have.status(200));",
+                  "pm.variables.set(\"bob_inventory\", pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Jeton bob_payment",
+          "request": {
+            "method": "POST",
+            "url": "{{keycloak}}/realms/secure-shop/protocol/openid-connect/token",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "scope",
+                  "value": "payment-access"
+                },
+                {
+                  "key": "client_id",
+                  "value": "postman-client"
+                },
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "username",
+                  "value": "bob"
+                },
+                {
+                  "key": "password",
+                  "value": "{{BOB_PASSWORD}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Jeton bob_payment\", () => pm.response.to.have.status(200));",
+                  "pm.variables.set(\"bob_payment\", pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Jeton svc_inventory",
+          "request": {
+            "method": "POST",
+            "url": "{{keycloak}}/realms/secure-shop/protocol/openid-connect/token",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "scope",
+                  "value": "inventory-access"
+                },
+                {
+                  "key": "client_id",
+                  "value": "order-service"
+                },
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{ORDER_SERVICE_CLIENT_SECRET}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Jeton svc_inventory\", () => pm.response.to.have.status(200));",
+                  "pm.variables.set(\"svc_inventory\", pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Jeton svc_payment",
+          "request": {
+            "method": "POST",
+            "url": "{{keycloak}}/realms/secure-shop/protocol/openid-connect/token",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "scope",
+                  "value": "payment-access"
+                },
+                {
+                  "key": "client_id",
+                  "value": "order-service"
+                },
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{ORDER_SERVICE_CLIENT_SECRET}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Jeton svc_payment\", () => pm.response.to.have.status(200));",
+                  "pm.variables.set(\"svc_payment\", pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Jeton rogue_inventory",
+          "request": {
+            "method": "POST",
+            "url": "{{keycloak}}/realms/secure-shop/protocol/openid-connect/token",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "scope",
+                  "value": "inventory-access"
+                },
+                {
+                  "key": "client_id",
+                  "value": "rogue-service"
+                },
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{ROGUE_SERVICE_CLIENT_SECRET}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Jeton rogue_inventory\", () => pm.response.to.have.status(200));",
+                  "pm.variables.set(\"rogue_inventory\", pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Jeton rogue_payment",
+          "request": {
+            "method": "POST",
+            "url": "{{keycloak}}/realms/secure-shop/protocol/openid-connect/token",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "scope",
+                  "value": "payment-access"
+                },
+                {
+                  "key": "client_id",
+                  "value": "rogue-service"
+                },
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{ROGUE_SERVICE_CLIENT_SECRET}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Jeton rogue_payment\", () => pm.response.to.have.status(200));",
+                  "pm.variables.set(\"rogue_payment\", pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Créer le produit article",
+          "request": {
+            "method": "POST",
+            "url": "{{inventory}}/api/products",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bob_inventory}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Produit de recette\", \"price\": 1200, \"quantity\": 10}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Créer le produit article\", () => pm.response.to.have.status(201));",
+                  "pm.variables.set(\"article\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Créer le produit vide",
+          "request": {
+            "method": "POST",
+            "url": "{{inventory}}/api/products",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bob_inventory}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Produit de recette\", \"price\": 1200, \"quantity\": 0}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Créer le produit vide\", () => pm.response.to.have.status(201));",
+                  "pm.variables.set(\"vide\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Contrôles",
+      "item": [
+        {
+          "name": "T01 commande confirmée",
+          "request": {
+            "method": "POST",
+            "url": "{{order}}/api/orders",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_order}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"productId\":{{article}},\"quantity\":2}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"T01 commande confirmée\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Statut métier\", () => pm.expect(pm.response.json().status).to.eql(\"CONFIRMED\"));",
+                  "pm.variables.set(\"commande\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T02 sans jeton",
+          "request": {
+            "method": "POST",
+            "url": "{{order}}/api/orders",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"productId\":{{article}},\"quantity\":2}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"T02 sans jeton\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Challenge Bearer\", () => pm.expect(pm.response.headers.get(\"WWW-Authenticate\")).to.eql(\"Bearer\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T03 jeton illisible",
+          "request": {
+            "method": "POST",
+            "url": "{{order}}/api/orders",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer abc"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"productId\":{{article}},\"quantity\":2}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"T03 jeton illisible\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T04 signature invalide",
+          "request": {
+            "method": "POST",
+            "url": "{{order}}/api/orders",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{altered}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"productId\":{{article}},\"quantity\":2}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"T04 signature invalide\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parts = pm.variables.get(\"alice_order\").split(\".\");",
+                  "parts[2] = (parts[2][0] === \"A\" ? \"B\" : \"A\") + parts[2].slice(1);",
+                  "pm.variables.set(\"altered\", parts.join(\".\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T05 audience Payment sur Inventory",
+          "request": {
+            "method": "POST",
+            "url": "{{inventory}}/api/products/{{article}}/reserve",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{svc_payment}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"quantity\":1}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"T05 audience Payment sur Inventory\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T06 audience Inventory sur Order",
+          "request": {
+            "method": "POST",
+            "url": "{{order}}/api/orders",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bob_inventory}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"productId\":{{article}},\"quantity\":2}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"T06 audience Inventory sur Order\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T07 liste alice",
+          "request": {
+            "method": "GET",
+            "url": "{{order}}/api/orders",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_order}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"T07 liste alice\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T08 liste bob",
+          "request": {
+            "method": "GET",
+            "url": "{{order}}/api/orders",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bob_order}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"T08 liste bob\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T09 propriétaire ou administrateur alice",
+          "request": {
+            "method": "GET",
+            "url": "{{order}}/api/orders/{{commande}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_order}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"T09 propriétaire ou administrateur alice\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T10 propriétaire ou administrateur carol",
+          "request": {
+            "method": "GET",
+            "url": "{{order}}/api/orders/{{commande}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{carol_order}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"T10 propriétaire ou administrateur carol\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T11 propriétaire ou administrateur bob",
+          "request": {
+            "method": "GET",
+            "url": "{{order}}/api/orders/{{commande}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bob_order}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"T11 propriétaire ou administrateur bob\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T12 service sans rôle stock",
+          "request": {
+            "method": "POST",
+            "url": "{{inventory}}/api/products/{{article}}/reserve",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rogue_inventory}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"quantity\":1}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"T12 service sans rôle stock\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T13 service sans rôle paiement",
+          "request": {
+            "method": "POST",
+            "url": "{{payment}}/api/payments",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rogue_payment}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"orderId\":999,\"amount\":10}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"T13 service sans rôle paiement\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T14 créer paiement",
+          "request": {
+            "method": "POST",
+            "url": "{{payment}}/api/payments",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{svc_payment}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"orderId\":999,\"amount\":10}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"T14 créer paiement\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T15 réserver stock",
+          "request": {
+            "method": "POST",
+            "url": "{{inventory}}/api/products/{{article}}/reserve",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{svc_inventory}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"quantity\":1}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"T15 réserver stock\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T16 création produit interdite",
+          "request": {
+            "method": "POST",
+            "url": "{{inventory}}/api/products",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_inventory}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Clavier\",\"price\":10,\"quantity\":5}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"T16 création produit interdite\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T17 créer produit",
+          "request": {
+            "method": "POST",
+            "url": "{{inventory}}/api/products",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bob_inventory}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Clavier\",\"price\":10,\"quantity\":5}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"T17 créer produit\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T18 catalogue",
+          "request": {
+            "method": "GET",
+            "url": "{{inventory}}/api/products",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_inventory}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"T18 catalogue\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T19 réservation client interdite",
+          "request": {
+            "method": "POST",
+            "url": "{{inventory}}/api/products/{{article}}/reserve",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_inventory}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"quantity\":1}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"T19 réservation client interdite\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T20 lecture paiement interdite",
+          "request": {
+            "method": "GET",
+            "url": "{{payment}}/api/payments/order/999",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{svc_payment}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"T20 lecture paiement interdite\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T21 consulter paiements",
+          "request": {
+            "method": "GET",
+            "url": "{{payment}}/api/payments/order/999",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bob_payment}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"T21 consulter paiements\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T22 rupture de stock",
+          "request": {
+            "method": "POST",
+            "url": "{{order}}/api/orders",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_order}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"productId\":{{vide}},\"quantity\":1}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"T22 rupture de stock\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Statut métier\", () => pm.expect(pm.response.json().status).to.eql(\"OUT_OF_STOCK\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stock avant paiement refusé",
+          "request": {
+            "method": "GET",
+            "url": "{{inventory}}/api/products/{{article}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_inventory}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Stock avant paiement refusé\", () => pm.response.to.have.status(200));",
+                  "pm.variables.set(\"avant\", pm.response.json().quantity);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T23 paiement refusé",
+          "request": {
+            "method": "POST",
+            "url": "{{order}}/api/orders",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_order}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"productId\":{{article}},\"quantity\":5}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"T23 paiement refusé\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Statut métier\", () => pm.expect(pm.response.json().status).to.eql(\"PAYMENT_FAILED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stock restitué",
+          "request": {
+            "method": "GET",
+            "url": "{{inventory}}/api/products/{{article}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_inventory}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Stock restitué\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Compensation\", () => pm.expect(pm.response.json().quantity).to.eql(pm.variables.get(\"avant\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T24 commande absente",
+          "request": {
+            "method": "GET",
+            "url": "{{order}}/api/orders/-1",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bob_order}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"T24 commande absente\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Route inconnue",
+          "request": {
+            "method": "GET",
+            "url": "{{inventory}}/inconnue",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bob_inventory}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Route inconnue\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
