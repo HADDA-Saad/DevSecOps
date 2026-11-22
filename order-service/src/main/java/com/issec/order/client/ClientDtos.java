@@ -2,10 +2,7 @@ package com.issec.order.client;
 
 import java.math.BigDecimal;
 
-/**
- * Copies locales des formats échangés avec les autres services.
- * Chaque microservice définit ses propres DTO : aucun code partagé, couplage minimal.
- */
+/** Contrats HTTP des services Inventory et Payment utilisés par Order. */
 public final class ClientDtos {
 
     private ClientDtos() {

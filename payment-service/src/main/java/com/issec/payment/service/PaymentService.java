@@ -24,7 +24,6 @@ public class PaymentService {
         this.maxAmount = maxAmount;
     }
 
-    /** Simule un paiement : accepté si le montant ne dépasse pas le plafond, refusé sinon. */
     public Payment process(PaymentRequest request) {
         PaymentStatus status = request.amount().compareTo(maxAmount) <= 0
                 ? PaymentStatus.SUCCESS

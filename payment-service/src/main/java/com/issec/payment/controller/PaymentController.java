@@ -17,7 +17,7 @@ public class PaymentController {
 
     private final PaymentService service;
 
-    /** Renvoie toujours 201 : le résultat (SUCCESS / FAILED) est dans le champ "status". */
+    /** Le statut HTTP 201 indique la création. Le champ status porte le résultat métier. */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Payment process(@Valid @RequestBody PaymentRequest request) {

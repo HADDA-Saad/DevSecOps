@@ -1,8 +1,8 @@
 package com.issec.order.entity;
 
 public enum OrderStatus {
-    PENDING,         // commande enregistrée, traitement en cours
+    PENDING,
     CONFIRMED,       // stock réservé et paiement accepté
-    OUT_OF_STOCK,    // stock insuffisant
+    OUT_OF_STOCK,
     PAYMENT_FAILED   // paiement refusé, stock remis
 }

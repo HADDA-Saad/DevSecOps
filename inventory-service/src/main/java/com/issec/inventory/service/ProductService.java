@@ -49,7 +49,7 @@ public class ProductService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Stock insuffisant pour le produit " + id);
         }
         product.setQuantity(product.getQuantity() - quantity);
-        return product; // @Transactional : la modification est enregistrée automatiquement en fin de méthode
+        return product;
     }
 
     /** Remet la quantité en stock (compensation si le paiement échoue). */

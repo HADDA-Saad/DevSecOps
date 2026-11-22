@@ -5,7 +5,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cloud.openfeign.EnableFeignClients;
 
 @SpringBootApplication
-@EnableFeignClients // active la détection des interfaces annotées @FeignClient
+@EnableFeignClients
 public class OrderServiceApplication {
 
 	public static void main(String[] args) {
