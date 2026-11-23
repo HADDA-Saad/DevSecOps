@@ -2,6 +2,8 @@
 
 **Ingénierie des Systèmes Sécurisés · 3A GL · 2026–2027**
 
+**Binôme :** Youssef Ben Omar · Saad Hadda
+
 ## Une commande, trois décisions de confiance
 
 Alice commande deux ordinateurs. Order doit identifier Alice et vérifier son droit de commander. Inventory doit reconnaître le service qui réserve les articles. Payment doit vérifier le droit de créer un paiement, même si l’appel provient du réseau privé. Une adresse IP interne ne donne aucun de ces droits. Cette application illustre le principe Zero Trust décrit dans [NIST SP 800-207](https://csrc.nist.gov/pubs/sp/800/207/final).
