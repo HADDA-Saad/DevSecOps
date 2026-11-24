@@ -1,0 +1,284 @@
+\documentclass{rapportENSIAS}
+\usepackage{longtable,array}
+\setlength{\parskip}{0.55em}
+\setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{3em}
+\begin{document}
+\UE{3A Génie logiciel}
+\sujet{Ingénierie des systèmes sécurisés}
+\titre{Secure Shop\\ Authentification et autorisation interservices}
+\eleves{Youssef \textsc{Ben Omar}\\Saad \textsc{Hadda}}
+\date{24 novembre 2026}
+\renewcommand{\today}{24 novembre 2026}
+\fairemarges
+\fairepagedegarde
+\lfoot{3A GL}\cfoot{Secure Shop}
+\tabledematieres
+\clearpage\section{Architecture de Secure Shop}
+
+Le sujet impose une application Java dans laquelle trois microservices collaborent pour traiter une requête. Dans Secure Shop, la même commande exige deux identités distinctes : celle de la personne qui achète et celle du service qui agit sur le stock et le paiement. Comment donner à chacune les droits nécessaires et vérifier leur portée à chaque appel ?
+
+\subsection{Une commande, trois décisions de confiance}
+
+Alice commande deux ordinateurs. Order doit identifier Alice et vérifier son droit de commander. Inventory doit reconnaître le service qui réserve les articles. Payment doit vérifier le droit de créer un paiement, même si l’appel provient du réseau privé. Une adresse IP interne ne donne aucun de ces droits. Cette application illustre le principe Zero Trust décrit dans \href{https://csrc.nist.gov/pubs/sp/800/207/final}{NIST SP 800-207}.
+
+{\small\raggedright\renewcommand{\arraystretch}{1.24}\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.23\linewidth}>{\raggedright\arraybackslash}p{0.32\linewidth}>{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
+Composant & Responsabilité & Données conservées \\\hline\endhead
+Keycloak & Authentifier, attribuer rôles et audiences, signer les jetons, publier les clés publiques & Realm, comptes, secrets et clés dans PostgreSQL \\
+Order & Autoriser le client, enregistrer le propriétaire, orchestrer la réservation et le paiement & Commandes et identifiants de propriétaire \\
+Inventory & Valider le jeton destiné au stock, consulter, réserver ou libérer les articles & Catalogue et quantités \\
+Payment & Autoriser la création ou la lecture d’un paiement, simuler son acceptation & Paiements et références de commande \\
+\end{longtable}}
+\subsection{Parcours d’une commande}
+
+1. Alice obtient un JWT d’accès destiné à Order. Order vérifie sa signature, son émetteur, ses dates, son audience et son rôle. Le service enregistre le sujet signé comme propriétaire.\par
+2. Order s’authentifie auprès de Keycloak par \textbf{Client Credentials}. Il demande un jeton pour Inventory, puis appelle la disponibilité et la réservation par Feign.\par
+3. Un autre enregistrement OAuth fournit un jeton pour Payment. Un paiement accepté confirme la commande. Si le montant dépasse 5 000, Payment refuse et Order demande à Inventory de restituer le stock.\par
+4. Les clés publiques et les jetons de service sont mis en cache. Chaque cible valide localement le jeton reçu. Inventory et Payment voient le compte de service d’Order, ce qui limite la traçabilité individuelle en aval.\par
+
+\subsection{Architecture d’ensemble}
+
+Le client appelle Order sur le port 8080. Order appelle Inventory (8082) et Payment (8083). Chaque service dispose de sa propre base. Keycloak publie les clés de vérification et délivre les jetons sur le port hôte 8180.
+
+{\small\raggedright\renewcommand{\arraystretch}{1.24}\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.23\linewidth}>{\raggedright\arraybackslash}p{0.32\linewidth}>{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
+Composant & Rôle OAuth 2.0 & Ce qui est codé \\\hline\endhead
+Keycloak & Serveur d'autorisation & Rien : configuré par le fichier \texttt{realm-export.json} \\
+Postman & Client (utilisateurs de test) & Rien \\
+Order & Serveur de ressources \textbf{et} client & Configuration Spring Security, intercepteurs Feign \\
+Inventory, Payment & Serveurs de ressources & Configuration Spring Security \\
+\end{longtable}}
+\textbf{Pile utilisée.} Java 17, Spring Boot 4.2.0, Spring Cloud OpenFeign, Spring Security, Keycloak 26.8.2 et PostgreSQL 16. Les trois modules Maven restent indépendants.
+
+
+\section{Choisir les mécanismes}
+
+L’authentification établit l’identité du demandeur. L’autorisation détermine ses opérations permises. OAuth organise la délivrance et l’utilisation des jetons, JWT en définit ici le format signé et OIDC fournit la couche d’identité. Les API consomment des jetons d’accès.
+
+{\small\raggedright\renewcommand{\arraystretch}{1.24}\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.23\linewidth}>{\raggedright\arraybackslash}p{0.32\linewidth}>{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
+Mécanisme & Avantage dans cette boutique & Coût ou limite déterminante \\\hline\endhead
+Client Credentials et JWT signé & Identité propre à Order, durée courte, vérification locale, destinataire explicite & Rotation du secret et des clés. Un jeton volé reste utilisable jusqu’à expiration \\
+Jeton opaque et introspection & État et révocation consultables auprès de l’émetteur & Dépendance réseau à chaque décision, ou délai de révocation si la réponse est mise en cache \\
+mTLS & Authentification réciproque et chiffrement du canal. Un maillage peut automatiser les certificats & Déploiement d’une PKI et renouvellement des certificats. Les droits métier exigent une politique complémentaire \\
+Clé API & Intégration simple pour un petit nombre de partenaires & Distribution, rotation et attribution de droits fins à mettre en œuvre. Une clé statique volée peut durer longtemps \\
+Échange de jetons & Préserve l’identité de l’utilisateur avec délégation et audience réduite & Politiques de délégation, configuration et audit plus complexes \\
+\end{longtable}}
+\subsection{Modèles d’autorisation}
+
+{\small\raggedright\renewcommand{\arraystretch}{1.24}\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.23\linewidth}>{\raggedright\arraybackslash}p{0.32\linewidth}>{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
+Modèle & Décision illustrée & Critère de choix \\\hline\endhead
+RBAC & Le compte d’Order peut créer un paiement. Bob peut en lire un & Les rôles sont simples à inventorier et à auditer. Multiplier les exceptions multiplie les rôles \\
+ABAC & Autoriser si le sujet du jeton correspond au propriétaire de la commande & Adapté à une règle dépendant d’une donnée métier. La fiabilité de l’attribut et l’emplacement du contrôle deviennent critiques \\
+PBAC & Un moteur tel qu’OPA ou Cedar pourrait décider selon un plafond et un contexte & Pertinent si les règles changent souvent et nécessitent un audit central. La disponibilité et la latence du moteur entrent dans le budget \\
+ReBAC & Une équipe pourrait partager les commandes d’une organisation & OpenFGA ou SpiceDB modélisent ces relations. Leur synchronisation et leurs requêtes ajoutent un coût pour trois services \\
+\end{longtable}}
+\textbf{Choix retenu.} Le nombre de rôles est faible, les règles de service sont stables et la réservation appelle plusieurs API. Un JWT signé de cinq minutes réduit les appels à l’émetteur. RBAC exprime les droits techniques. Le contrôle de propriété complète RBAC pour distinguer deux clients ayant le même rôle. Pour un besoin de révocation immédiate, l’introspection mérite un nouvel arbitrage.
+
+
+\section{Configuration de l’identité}
+
+Le fichier \texttt{keycloak/realm-export.json} définit les utilisateurs, rôles, clients et mappers du realm \texttt{secure-shop}. Les clients Inventory et Payment identifient des destinataires et portent leurs rôles. Le client confidentiel Order dispose d’un compte de service et des rôles \texttt{stock-read}, \texttt{stock-write} et \texttt{payment-create}. Le compte témoin \texttt{rogue-service} reçoit une audience valide sans rôle métier. Il permet de tester un refus d’autorisation après authentification.
+
+\begin{figure}[H]\centering\includegraphics[width=.96\linewidth,height=.34\textheight,keepaspectratio,trim=0bp 0bp 0bp 29bp,clip]{figures/clients.png}\caption{Clients enregistrés dans la console Keycloak du projet}\end{figure}
+
+Chaque scope facultatif (\texttt{order-access}, \texttt{inventory-access} ou \texttt{payment-access}) ajoute son audience. Les mappers des rôles et de l’audience sont indépendants. Le mapper de résolution automatique des audiences est absent, ce qui évite d’ajouter tous les clients qui portent des rôles. Un jeton d’Order peut présenter les listes de rôles des deux services. Chaque API exige sa propre audience et interprète seulement ses propres rôles client.
+
+\subsection{Vocabulaire du realm}
+
+{\small\raggedright\renewcommand{\arraystretch}{1.24}\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.35\linewidth}>{\raggedright\arraybackslash}p{0.59\linewidth}@{}}
+Notion & Définition dans ce projet \\\hline\endhead
+\textbf{Realm} & Espace isolé de Keycloak. \texttt{secure-shop} contient tous les comptes, clients et rôles. Un jeton d'un autre realm est refusé (contrôle de \texttt{iss}). \\
+\textbf{Client} & Application qui dialogue avec Keycloak : \texttt{order-service}, \texttt{postman-client}, \texttt{rogue-service}. \texttt{inventory-service} et \texttt{payment-service} n'existent que pour porter leurs rôles et servir d'audience. \\
+\textbf{Rôle de realm} & Rôle global décrivant une personne : \texttt{customer}, \texttt{admin}. Dans le jeton : \texttt{realm\_\allowbreak{}access.roles}. \\
+\textbf{Rôle de client} & Droit propre à un service : \texttt{stock-read}, \texttt{stock-write} (Inventory), \texttt{payment-create}, \texttt{payment-read} (Payment). Dans le jeton : \texttt{resource\_\allowbreak{}access.<service>.roles}. \\
+\textbf{Compte de service} & Utilisateur technique créé pour un client confidentiel ; c'est lui qui reçoit les rôles du service (\texttt{service-account-order-service}). \\
+\textbf{Scope client (audience)} & \texttt{order-access}, \texttt{inventory-access}, \texttt{payment-access} : chacun ajoute l'audience d'\textbf{un seul} service au jeton. \\
+\textbf{Audience (\texttt{aud})} & Service auquel le jeton est destiné. Un service refuse tout jeton dont \texttt{aud} ne le contient pas. \\
+\textbf{Émetteur (\texttt{iss})} & URL du realm qui a signé le jeton : \texttt{http://localhost:8180/realms/secure-shop}. \\
+\textbf{JWKS} & Adresse publiant les clés \textbf{publiques} de Keycloak. Les services vérifient les signatures avec elles ; la clé privée ne quitte jamais Keycloak. \\
+\textbf{Client Credentials} & Flux OAuth 2.0 où un service s'authentifie avec son identifiant et son secret pour obtenir un jeton. \\
+\end{longtable}}
+\subsection{Identités humaines et techniques}
+
+ Alice et Carol ont le rôle de realm \texttt{customer}. Bob a le rôle \texttt{admin}. Le client public Postman active le flux mot de passe pour reproduire les tests locaux. Ce flux expose le mot de passe de l’utilisateur au client. Pour une application interactive, utiliser le code d’autorisation avec PKCE et désactiver les accès directs. La recommandation de sécurité actuelle exclut le flux mot de passe. \href{https://www.rfc-editor.org/rfc/rfc9700.html\#section-2.4}{RFC 9700, section 2.4}
+
+\subsection{Anatomie des jetons d’accès}
+
+Extraits de deux jetons observés dans la pile, avec identifiants omis :
+
+{\footnotesize\begin{verbatim}
+// Jeton d'Alice destiné à Order (scope=order-access)
+{
+  "iss": "http://localhost:8180/realms/secure-shop",
+  "aud": "order-service",
+  "azp": "postman-client",
+  "sub": "<identifiant d'Alice>",    // devient ownerId de la commande
+  "preferred_username": "alice",
+  "realm_access": { "roles": ["customer"] },
+  "exp": "<iat + 300 s>"
+}
+
+// Jeton d'Order destiné à Inventory (scope=inventory-access)
+{
+  "iss": "http://localhost:8180/realms/secure-shop",
+  "aud": "inventory-service",       // une seule audience : rejeté par Payment
+  "azp": "order-service",
+  "preferred_username": "service-account-order-service",
+  "resource_access": {
+    "inventory-service": { "roles": ["stock-read", "stock-write"] },
+    "payment-service":   { "roles": ["payment-create"] }
+  }
+}
+\end{verbatim}}
+
+Chaque service ne lit que \textbf{sa propre} entrée de \texttt{resource\_\allowbreak{}access}, et seulement si l'audience est la sienne. La présence des rôles de Payment dans un jeton destiné à Inventory est donc sans effet : Payment rejetterait ce jeton (audience incorrecte) et Inventory ignore ces rôles.
+
+
+\section{Décision prise par chaque service}
+
+1. Signature valide (clé publique de Keycloak) ? Sinon \textbf{401}.\par
+2. Sujet présent et jeton non expiré ? Sinon \textbf{401}.\par
+3. Émetteur = notre realm ? Sinon \textbf{401}.\par
+4. Audience contenant ce service ? Sinon \textbf{401}.\par
+5. Le rôle exigé par la route est-il présent ? Sinon \textbf{403}.\par
+6. Pour \texttt{GET /api/\allowbreak{}orders/\{id\}} : le \texttt{sub} du jeton est-il le propriétaire (ou le rôle \texttt{admin}) ? Sinon \textbf{404}, comme pour une commande absente.\par
+
+Règle générale : \textbf{401} = identité non établie pour ce service ; \textbf{403} = identité établie, droit insuffisant. Toute route sans règle explicite est refusée.
+
+Le filtre Bearer de Spring Security délègue la vérification à \texttt{NimbusJwtDecoder}. Sa source JWKS est l’URL interne de Keycloak. La valeur attendue de \texttt{iss} reste l’URL publique. Cette séparation évite qu’un conteneur tente de joindre Keycloak sur sa propre interface localhost. Les clés publiques permettent de vérifier les signatures sans distribuer la clé privée aux applications. \href{https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html}{Spring Security, JWT Resource Server}
+
+\begin{figure}[H]\centering\includegraphics[width=.96\linewidth,height=.34\textheight,keepaspectratio]{figures/claims.png}\caption{Champs sélectionnés d’un jeton de service obtenu sur la stack}\end{figure}
+
+Les trois configurations convertissent les rôles en autorités Spring. Toute route sans règle explicite est refusée. Pour une lecture de commande, Order charge l’objet puis compare \texttt{ownerId} au \texttt{sub} signé. Un administrateur peut consulter une commande ancienne dont le propriétaire est inconnu. Le DTO de création accepte uniquement le produit et la quantité.
+
+
+\subsection{Application aux routes métier}
+\begin{longtable}{@{}p{.26\linewidth}p{.32\linewidth}p{.33\linewidth}@{}}
+Opération & Identité autorisée & Justification \\ \hline\endhead
+Créer une commande & Client ou administrateur & Order associe la commande au sujet authentifié. \\
+Lister les commandes & Administrateur & La liste couvre plusieurs propriétaires. \\
+Lire une commande & Propriétaire ou administrateur & La décision dépend de la commande demandée. \\
+Réserver ou libérer du stock & Compte doté de \texttt{stock-write} & La modification des quantités accompagne le traitement de la commande. \\
+Créer un paiement & Compte doté de \texttt{payment-create} & Order transmet le paiement au service compétent. \\
+Consulter un paiement & Administrateur ou compte doté de \texttt{payment-read} & Le droit de création et le droit de consultation sont attribués séparément. \\
+\end{longtable}
+Le cas de Carol illustre la portée du contrôle de propriété. Son jeton lui donne le même rôle que celui d’Alice. Pour décider si Carol peut lire une commande précise, Order doit donc consulter le propriétaire enregistré. Une réponse identique pour une commande absente et pour celle d’un autre client évite de révéler son existence par le code HTTP.
+
+\section{Installation et reproduction}
+
+1. Extraire l’archive et ouvrir le POM racine dans IntelliJ. Les trois modules ciblent Java 17. Docker Compose exécute l’ensemble des services et des bases.\par
+2. Conserver le fichier \texttt{.env} local. Pour une première installation, copier \texttt{.env.example} vers \texttt{.env} et renseigner chaque champ vide avec une valeur secrète distincte.\par
+3. Lancer \texttt{docker compose config --quiet}, puis \texttt{docker compose up -d --build}. Les quatre bases restent privées. Les API écoutent sur la boucle locale aux ports 8080, 8082 et 8083. La console Keycloak est accessible sur le port 8180.\par
+4. À la première initialisation, Keycloak importe le realm. Ouvrir la console, sélectionner \texttt{secure-shop} et contrôler les clients, les rôles et les comptes. Les imports suivants préservent le realm déjà présent. Le \href{https://www.keycloak.org/docs/latest/server\_\allowbreak{}admin/}{guide d’administration Keycloak} décrit les réglages des clients et des scopes.\par
+5. Lancer \texttt{mvn -q test}, puis la collection Postman avec l’environnement local. Le README détaille les commandes, les comptes, la matrice des routes et le diagnostic des erreurs. Pour T25, présenter le même jeton à Order après 362 secondes, comme décrit dans le README.\par
+
+\subsection{Configuration du déploiement}
+
+{\small\raggedright\renewcommand{\arraystretch}{1.24}\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.35\linewidth}>{\raggedright\arraybackslash}p{0.59\linewidth}@{}}
+Paramètre & Valeur ou usage \\\hline\endhead
+KEYCLOAK\_\allowbreak{}ISSUER & http://localhost:8180/realms/secure-shop \\
+KEYCLOAK\_\allowbreak{}JWK\_\allowbreak{}SET\_\allowbreak{}URI & Endpoint certs du realm via keycloak:8080 \\
+KEYCLOAK\_\allowbreak{}TOKEN\_\allowbreak{}URI & Endpoint token interne, utilisé par Order \\
+ORDER\_\allowbreak{}SERVICE\_\allowbreak{}CLIENT\_\allowbreak{}SECRET & Même secret local pour l’import Keycloak et le client Order \\
+DB\_\allowbreak{}PASSWORD & Valeur propre à chaque base et à son application \\
+security.jwt.audience & Identifiant du service qui reçoit la requête \\
+\end{longtable}}
+\subsection{Menaces et mesures}
+
+{\small\raggedright\renewcommand{\arraystretch}{1.24}\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.35\linewidth}>{\raggedright\arraybackslash}p{0.59\linewidth}@{}}
+Menace & Mesure dans le projet \\\hline\endhead
+Appel anonyme à un service & Jeton exigé, refus par défaut \ensuremath{\rightarrow} 401 \\
+Jeton falsifié ou modifié & Signature vérifiée avec la clé publique de Keycloak \ensuremath{\rightarrow} 401 \\
+Jeton volé ou périmé & Durée de vie de 5 minutes ; \texttt{exp} contrôlé \\
+Jeton destiné à un service rejoué sur un autre & Contrôle de l'audience \ensuremath{\rightarrow} 401 \\
+Service interne compromis ou non autorisé & Authentifié mais \textbf{sans rôle} \ensuremath{\rightarrow} 403 (\texttt{rogue-service}) ; un secret par client \\
+Un client lit la commande d'un autre & Contrôle du propriétaire (ABAC) \ensuremath{\rightarrow} 404 \\
+Jeton trop puissant & \texttt{fullScopeAllowed=false} pour les clients de service ; rôles limités à ceux nécessaires \\
+Accès direct aux bases & Aucun port de base publié ; réseau Docker privé \\
+Secrets dans le dépôt & \texttt{.env} ignoré par Git ; seul \texttt{.env.example} (valeurs vides) est livré \\
+\end{longtable}}
+Les trois services journalisent les refus 401 et 403. Chaque événement contient le motif, la méthode, la route et le sujet du JWT validé pour un 403. Pour un 401, le sujet reste inconnu. L’en-tête de réponse \texttt{X-Request-ID} permet de retrouver la ligne correspondante. Le jeton et les paramètres de requête sont exclus.
+
+\subsection{Limites de la démonstration}
+
+Un secret client volé permet d’usurper Order jusqu’à sa rotation. Avec \texttt{private\_\allowbreak{}key\_\allowbreak{}jwt}, Order signerait une assertion avec sa clé privée et Keycloak la vérifierait avec la clé publique enregistrée. La clé privée devrait être protégée et renouvelée. Les API vérifient les JWT localement et ne consultent aucun état de révocation. Keycloak fonctionne en mode de développement.
+
+L’écoute locale restreint l’exposition sur le poste. Le réseau Compose transporte toutefois les requêtes en HTTP et les jetons Bearer sont rejouables pendant leur validité. En production, prévoir HTTPS, une politique de rotation, une gestion dédiée des secrets, un durcissement de Keycloak et, selon le modèle de menace, mTLS et TLS pour les bases. Le compte technique Keycloak doit être distinct des utilisateurs métier.
+
+Les appels métier ne forment pas une transaction distribuée. Une panne après la réservation peut laisser du stock immobilisé. Une nouvelle tentative de paiement sans clé d’idempotence peut créer un doublon. Les entités JPA sont exposées directement et le schéma utilise la mise à jour Hibernate. Une exploitation durable nécessite notamment réconciliation, idempotence, DTO de réponse et migrations versionnées.
+
+
+\clearpage\section{Vérification du realm}
+
+Résultats consignés dans le dossier de soutenance lors de la vérification sur Keycloak \textbf{26.8.2} avec le fichier \texttt{keycloak/realm-export.json} livré, secrets fournis via le fichier local \texttt{.env}.
+
+{\small\raggedright\renewcommand{\arraystretch}{1.24}\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.35\linewidth}>{\raggedright\arraybackslash}p{0.59\linewidth}@{}}
+Contrôle & Résultat observé \\\hline\endhead
+Import du realm avec variables d'environnement (\texttt{\$\{…\}}) & Realm \texttt{secure-shop} importé au démarrage \\
+Claims de 5 jetons (destinations : Alice\ensuremath{\rightarrow}Order, Bob\ensuremath{\rightarrow}Inventory, Order\ensuremath{\rightarrow}Inventory, Order\ensuremath{\rightarrow}Payment, rogue\ensuremath{\rightarrow}Inventory) & 5 contrôles réussis le 22 novembre 2026 \\
+Alice (\texttt{customer}) demande \texttt{inventory-access} & \texttt{aud=inventory-service}, rôle \texttt{customer} seulement, aucun rôle \texttt{stock-*} \ensuremath{\rightarrow} une réservation sera refusée (403) \\
+Demande de jeton \textbf{sans} paramètre \texttt{scope} & Jeton \textbf{sans} \texttt{aud} \ensuremath{\rightarrow} refusé (401) par tout service \\
+\texttt{rogue-service} demande \texttt{payment-access} & \texttt{aud=payment-service}, \textbf{aucun} rôle \ensuremath{\rightarrow} appel refusé (403) \\
+Jeton demandé via le nom interne \texttt{keycloak:8080} (cas d'un conteneur) & Même \texttt{iss} que depuis l'hôte (\texttt{http://localhost:8180/…}) \\
+Point d'accès JWKS via \texttt{keycloak:8080} & Répond ; clé de signature RS256 présente \\
+Secret client erroné & 401 \\
+Mot de passe erroné & 400 \\
+\texttt{order-service} demande \texttt{order-access} & Refusé (\texttt{invalid\_\allowbreak{}scope}) : un client n'obtient que les scopes prévus \\
+Client public \texttt{postman-client} en Client Credentials & 401 : pas de compte de service \\
+\end{longtable}}
+\clearpage\section{Résultats de recette}
+
+Les 21 tests JUnit des trois modules ont réussi sans base ni Keycloak. Ils exercent le filtre HTTP, les rôles, l’audience, les claims absents et les commandes sans propriétaire. Les tests HTTP ci-dessous utilisent des jetons signés par la véritable instance Keycloak. Newman a exécuté 39 requêtes et validé ses 44 assertions, préparation et compensation comprises. T25 a été exécuté séparément.
+
+La colonne « Obtenu » reprend les réponses de la recette du 22 novembre 2026 sur la pile Docker locale.
+
+{\small\raggedright\renewcommand{\arraystretch}{1.24}\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.06\linewidth}>{\raggedright\arraybackslash}p{0.28\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}>{\raggedright\arraybackslash}p{0.16\linewidth}>{\raggedright\arraybackslash}p{0.16\linewidth}@{}}
+ID & Requête & Jeton & Attendu & Obtenu \\\hline\endhead
+T01 & \texttt{POST /api/\allowbreak{}orders} (commande confirmée) & Alice \ensuremath{\rightarrow} Order & 201, \texttt{CONFIRMED} & 201 · CONFIRMED \\
+T02 & \texttt{POST /api/\allowbreak{}orders} & aucun & 401 & 401 \\
+T03 & \texttt{POST /api/\allowbreak{}orders} & jeton illisible & 401 & 401 \\
+T04 & \texttt{POST /api/\allowbreak{}orders} & signature invalide & 401 & 401 \\
+T05 & \texttt{POST /api/\allowbreak{}products/\allowbreak{}\{id\}/reserve} & jeton destiné à Payment & 401 (audience) & 401 \\
+T06 & \texttt{POST /api/\allowbreak{}orders} & jeton destiné à Inventory & 401 (audience) & 401 \\
+T07 & \texttt{GET /api/\allowbreak{}orders} & Alice (\texttt{customer}) & 403 & 403 \\
+T08 & \texttt{GET /api/\allowbreak{}orders} & Bob (\texttt{admin}) & 200 & 200 \\
+T09 & \texttt{GET /api/\allowbreak{}orders/\{id\}} & Alice (propriétaire) & 200 & 200 \\
+T10 & \texttt{GET /api/\allowbreak{}orders/\{id\}} & Carol (autre client) & 404 (ABAC) & 404 \\
+T11 & \texttt{GET /api/\allowbreak{}orders/\{id\}} & Bob (\texttt{admin}) & 200 & 200 \\
+T12 & \texttt{POST …/reserve} & \texttt{rogue-service} & 403 & 403 \\
+T13 & \texttt{POST /api/\allowbreak{}payments} & \texttt{rogue-service} & 403 & 403 \\
+T14 & \texttt{POST /api/\allowbreak{}payments} & compte de service d'Order & 201 & 201 \\
+T15 & \texttt{POST …/reserve} & compte de service d'Order & 200 & 200 \\
+T16 & \texttt{POST /api/\allowbreak{}products} & Alice (\texttt{customer}) & 403 & 403 \\
+T17 & \texttt{POST /api/\allowbreak{}products} & Bob (\texttt{admin}) & 201 & 201 \\
+T18 & \texttt{GET /api/\allowbreak{}products} & Alice & 200 & 200 \\
+T19 & \texttt{POST …/reserve} & Alice & 403 & 403 \\
+T20 & \texttt{GET /api/\allowbreak{}payments/\allowbreak{}order/\{id\}} & compte de service d'Order & 403 (pas de \texttt{payment-read}) & 403 \\
+T21 & \texttt{GET /api/\allowbreak{}payments/\allowbreak{}order/\{id\}} & Bob (\texttt{admin}) & 200 & 200 \\
+T22 & \texttt{POST /api/\allowbreak{}orders} (rupture de stock) & Alice & 201, \texttt{OUT\_\allowbreak{}OF\_\allowbreak{}STOCK} & 201 · OUT\_\allowbreak{}OF\_\allowbreak{}STOCK \\
+T23 & \texttt{POST /api/\allowbreak{}orders} (montant \ensuremath{>} 5000) & Alice & 201, \texttt{PAYMENT\_\allowbreak{}FAILED}, stock restitué & 201 · PAYMENT\_\allowbreak{}FAILED, stock restitué \\
+T24 & \texttt{GET /api/\allowbreak{}orders/-1} & Bob & 404 & 404 \\
+— & Route inconnue & jeton valide & 403 (refus par défaut) & 403 \\
+T25 & \texttt{POST /api/\allowbreak{}orders} & jeton expiré (après 362 secondes) & 401 & 401 \\
+\end{longtable}}
+\textbf{Interprétation.} T01 se termine par CONFIRMED. T22 se termine par OUT\_\allowbreak{}OF\_\allowbreak{}STOCK. T23 se termine par PAYMENT\_\allowbreak{}FAILED et le stock après compensation retrouve sa valeur initiale. T10 établit l’isolation entre deux clients ayant le même rôle. Les cas T05 et T12 distinguent le mauvais destinataire (401) du manque de droits chez le bon destinataire (403).
+
+\textbf{T25 · 401 observé.} Un jeton valide d’Alice est conservé pendant 362 secondes, puis présenté à Order. Ce délai couvre les 300 secondes de validité et la tolérance d’horloge de Spring. La requête reçoit 401.
+
+\textbf{Vérifications complémentaires.} Un appel interne au serveur de jetons produit le même émetteur que l’appel depuis l’hôte. Après une commande confirmée, une seconde commande aboutit pendant une suspension momentanée du seul conteneur Keycloak de recette. Les deux appels aval ont donc utilisé leurs jetons et clés en cache. IntelliJ IDEA 2025.3.3 a synchronisé le projet Maven extrait et recensé les trois modules dans sa configuration de compilation.
+
+\clearpage\section{Conclusion}
+
+ Pour cette boutique, la preuve de l’identité d’Order et une audience distincte par destinataire limitent l’usage de chaque jeton aux opérations prévues. Les tests d’accès entre clients et de compensation relient ces garanties au comportement observable d’une commande.
+La sélection du mécanisme dépend enfin du délai pendant lequel une autorisation peut rester valable. Dans cette démonstration, la vérification locale permet à une commande d’aboutir pendant une interruption brève de Keycloak lorsque les jetons et les clés nécessaires sont déjà en cache. Si le cahier des charges imposait un retrait immédiat des droits, cette même propriété deviendrait une limite.
+
+Sur le plan métier, la restitution du stock après un refus de paiement couvre un échec prévu. Une interruption entre deux appels laisse ouverte la question de la reprise. Pour faire évoluer la boutique, deux travaux seraient donc prioritaires : protéger les jetons en transit et permettre une reprise idempotente des opérations de réservation et de paiement.
+
+\subsection*{Références}
+\begin{itemize}
+\item ENSIAS, \emph{Projet Ingénierie des Systèmes Sécurisés : Authentification et autorisation interservices}, sujet de 3A GL, 2026--2027.
+\item NIST, \emph{Zero Trust Architecture}, SP 800-207. \url{https://doi.org/10.6028/NIST.SP.800-207}
+\item IETF, \emph{Best Current Practice for OAuth 2.0 Security}, RFC 9700, section 2.4. \url{https://www.rfc-editor.org/rfc/rfc9700}
+\item Spring Security, \emph{OAuth 2.0 Resource Server JWT}. \url{https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html}
+\item Keycloak, \emph{Server Administration Guide}. \url{https://www.keycloak.org/docs/latest/server_admin/}
+\end{itemize}
+\end{document}
